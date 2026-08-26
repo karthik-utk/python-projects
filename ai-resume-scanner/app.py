@@ -1,75 +1,71 @@
-from pydantic import BaseModel
-import fitz
-from google import genai
-from google.genai import types
-from fastapi import FastAPI, UploadFile
+import streamlit as st
+import requests
+import plotly.graph_objects as go
 
-class Experience(BaseModel):
-    company : str
-    role: str
-    paid_or_not: bool
-    duration: str
-    learnings: str
+url = "http://127.0.0.1:8000/resume-description"
 
-class ParsedProfile(BaseModel):
-    name : str
-    skills: list[str]
-    experience : list[Experience]
-    competitons : list[str]
-    other : list[str]
+st.title("AI Resume scanner")
 
-class StreWeakness(BaseModel):
-    strengths : list[str]
-    weakness : list[str]
+uploaded_resume = st.file_uploader("Upload your resume PDF", type="pdf")
+job_desc = st.text_input("Enter job description")
 
-class Reasoning(BaseModel):
-    area : str
-    tip : str
+is_form_invalid = not uploaded_resume or job_desc is None
 
-class ResumeEvaluation(BaseModel):
-    ats_score: int
-    parsed_profile : ParsedProfile
-    strengths_weaknesses : StreWeakness
-    reasoning : list[Reasoning] 
- 
-app = FastAPI()
-
-async def extract_pdf(resume):
-    contents : bytes = await resume.read()
-    file_content = fitz.open(stream = contents,filetype = "pdf")
-
-   
-    full_text = "".join([page.get_text() for page in file_content])
-
-    return full_text
-
-def build_prompt(resume_content, des_text):
-
-    return f'Evaluate the resume against the given job description like a real-world ATS/recruiter screener. Compare skills, experience, keywords, and qualifications, identify strengths and weaknesses, and assign an ATS score from 0–100 based only on the provided information. Parse the resume into the requested ResumeEvaluation schema and return only the structured output; do not invent missing information, Contents : Resume content:{resume_content} job description :{des_text}'
-
-def get_resume_score(prompt):
+if st.button("Scan",disabled=is_form_invalid):
     try:
-        client = genai.Client()
+        data = {"des_text": job_desc}
+        files = {"resume": (uploaded_resume.name, uploaded_resume.read(), "application/pdf")}
 
-        response = client.models.generate_content(
-            model = "gemini-3.5-flash",
-            contents = prompt,
-            config= types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=ResumeEvaluation, 
-            ),     
-        )
-        return response.text
+        response = requests.post(url, data = data,files = files)
+        result = response.json()
+
+        ats_score = result["ats_score"]
+
+        fig = go.Figure(go.Indicator(
+            mode="gauge+number",
+            value=ats_score, 
+            title={"text": "ATS Optimization Score"},
+            gauge={
+                "axis": {"range": [0, 100]},
+                "steps": [
+                    {"range": [0, 40], "color": "rgba(255, 68, 68, 0.2)"},
+                    {"range": [40, 60], "color": "rgba(255, 165, 0, 0.2)"},
+                    {"range": [60, 80], "color": "rgba(255, 214, 0, 0.2)"},
+                    {"range": [80, 100], "color": "rgba(76, 175, 80, 0.2)"},
+                ],
+            },
+        ))
+
+        st.plotly_chart(fig)
+
+        st.subheader('Profile')
+        st.write('Name: ',result["parsed_profile"]["name"])
+        st.write('Skills: ',", ".join(result["parsed_profile"]["skills"]))
+
+        for i,exp in enumerate(result["parsed_profile"]["experience"]):
+            with st.expander(f"{i + 1}.Company: {exp["company"]}           View further details >"):
+                st.write(f'Role: {exp["role"]}')
+                st.write(f'Duration: {exp["duration"]}')
+                st.write(f'Stipend: {exp["paid_or_not"]}')
+                st.write(f'Learnings: {exp["learnings"]}')
+
+        col1, col2 = st.columns(2)
+        with col1:
+            st.subheader('Strengths:')
+            for stre in result["strengths_weaknesses"]["strengths"]:
+                st.markdown(f"- {stre}")
+        with col2:
+            st.subheader('Weaknesses:')
+            for we in result["strengths_weaknesses"]["weakness"]:
+                st.markdown(f"- {we}")
+
+        st.subheader('Tips to improve:')
+        for r in result["reasoning"]:
+            with st.expander(r["area"]):
+                st.write(r["tip"])
+
     except Exception as e:
-        raise RuntimeError(f'Error generating resume evaluation: {e}')
-
-
-@app.post("/resume-description")
-async def create_upload_file(resume: UploadFile, des_text) -> ResumeEvaluation:
-
-    text = await extract_pdf(resume)
-    prompt = build_prompt(text,des_text)
-    json_data = get_resume_score(prompt)
-    data = ResumeEvaluation.model_validate_json(json_data)
-
-    return data
+        st.error(str(e))
+        st.stop()
+else:
+    st.write('Please upload you resume and job description to continue.')
