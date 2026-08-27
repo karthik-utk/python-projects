@@ -2,7 +2,7 @@ import streamlit as st
 import requests
 import plotly.graph_objects as go
 
-url = "http://127.0.0.1:8000/resume-description"
+url = "https://python-ai-resume-scanner.onrender.com/resume-description"
 
 st.title("AI Resume scanner")
 
@@ -17,6 +17,7 @@ if st.button("Scan",disabled=is_form_invalid):
         files = {"resume": (uploaded_resume.name, uploaded_resume.read(), "application/pdf")}
 
         response = requests.post(url, data = data,files = files)
+
         result = response.json()
 
         ats_score = result["ats_score"]
@@ -43,7 +44,7 @@ if st.button("Scan",disabled=is_form_invalid):
         st.write('Skills: ',", ".join(result["parsed_profile"]["skills"]))
 
         for i,exp in enumerate(result["parsed_profile"]["experience"]):
-            with st.expander(f"{i + 1}.Company: {exp["company"]}           View further details >"):
+            with st.expander(f"{i + 1}.Company: {exp["company"]} , View further details >"):
                 st.write(f'Role: {exp["role"]}')
                 st.write(f'Duration: {exp["duration"]}')
                 st.write(f'Stipend: {exp["paid_or_not"]}')
