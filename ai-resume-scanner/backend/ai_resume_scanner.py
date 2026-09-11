@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel,Field
 import fitz
 from typing import Annotated
 from google import genai
@@ -24,11 +24,12 @@ class StreWeakness(BaseModel):
     weakness : list[str]
 
 class Reasoning(BaseModel):
-    area : str
-    tip : str
+    area : str = Field(description="the specific JD requirement/skill this entry addresses, not a generic category")
+    tip : str = Field(description="a concrete example, project idea, or resource to close that specific gap — tied to area")
 
 class ResumeEvaluation(BaseModel):
     ats_score: int
+    score_justification: str = Field( description="Justify the score by stating how many required skills matched, naming the key matched skills, and identifying the important missing skills or qualifications.")
     parsed_profile : ParsedProfile
     strengths_weaknesses : StreWeakness
     reasoning : list[Reasoning] 
@@ -46,7 +47,7 @@ async def extract_pdf(resume):
 
 def build_prompt(resume_content, des_text):
 
-    return f'Evaluate the resume against the given job description like a real-world ATS/recruiter screener. Compare skills, experience, keywords, and qualifications, identify strengths and weaknesses, and assign an ATS score from 0–100 based only on the provided information. Parse the resume into the requested ResumeEvaluation schema and return only the structured output; do not invent missing information, Contents : Resume content:{resume_content} job description :{des_text}'
+    return f'Evaluate the resume against the given job description like a real-world ATS/recruiter screener. Compare skills, experience, keywords, and qualifications, identify strengths and weaknesses, and assign an ATS score from 0–100 based only on the provided information and give a explanation (simple and short) for the ats score given based on the profile skills and count. Parse the resume into the requested ResumeEvaluation schema and return only the structured output; do not invent missing information; base every reasoning entry on an actual specific requirement from the job description that this resume lacks or partially meets — do not use generic categories, Contents : Resume content:{resume_content} job description :{des_text}'
 
 def get_resume_score(prompt):
     try:

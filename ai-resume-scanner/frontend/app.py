@@ -38,6 +38,7 @@ if st.button("Scan",disabled=is_form_invalid):
         ))
 
         st.plotly_chart(fig)
+        st.caption(result["score_justification"])
 
         st.subheader('Profile')
         st.write('Name: ',result["parsed_profile"]["name"])
